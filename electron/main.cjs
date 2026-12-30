@@ -121,6 +121,9 @@ async function startNitroServer() {
     return;
   }
 
+  process.env.NITRO_HOST = process.env.NITRO_HOST || "127.0.0.1";
+  process.env.NITRO_PORT = process.env.NITRO_PORT || String(NITRO_PORT);
+
   try {
     await import(pathToFileURL(indexPath).toString());
     nitroServer = { close: () => process.exit(0) };
@@ -148,7 +151,7 @@ function createWindow() {
     mainWindow.loadURL(`http://localhost:${DEV_PORT}`);
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadURL(`http://localhost:${NITRO_PORT}`);
+    mainWindow.loadURL(`http://127.0.0.1:${NITRO_PORT}`);
   }
 
   mainWindow.once("ready-to-show", () => mainWindow.show());

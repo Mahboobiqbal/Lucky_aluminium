@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { BackupFolderDialog } from "@/components/backup/BackupFolderDialog";
 import { saveFileToDisk, isDesktop } from "@/lib/platform";
+import { AUTO_BACKUP_EVENT, AUTO_BACKUP_INTERVAL_MS, getBackupFolder, getLastAutoBackup, getNextBackupIn, isAutoBackupEnabled, runAutoBackupNow } from "@/lib/auto-backup";
 
 export const Route = createFileRoute("/backup")({
   head: () => ({ meta: [{ title: "Backup — Lucky Aluminium" }] }),
@@ -31,8 +32,8 @@ function BackupPage() {
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
-  const [backupFolder, setBackupFolder] = useState(() => localStorage.getItem("udyana_backup_folder") || ".udyana-backups");
-  const [autoBackup, setAutoBackup] = useState(() => localStorage.getItem("udyana_auto_backup") !== "false");
+  const [backupFolder, setBackupFolder] = useState(() => getBackupFolder());
+  const [autoBackup, setAutoBackup] = useState(() => isAutoBackupEnabled());
   const [nextBackupIn, setNextBackupIn] = useState("");
   const [importTarget, setImportTarget] = useState<{ name: string; text: string; tables: number } | null>(null);
   const [importing, setImporting] = useState(false);
@@ -62,61 +63,28 @@ function BackupPage() {
     }
   }, []);
 
-  const runAutoBackup = useCallback(async () => {
-    try {
-      await api.post("/api/backup/snapshot");
-      localStorage.setItem("udyana_last_auto_backup", Date.now().toString());
-      const now = new Date();
-      const label = now.toLocaleString();
-      localStorage.setItem("udyana_last_auto_backup_label", label);
-      const folder = localStorage.getItem("udyana_backup_folder");
-      if (folder && folder !== ".udyana-backups") {
-        const blob = await doExport();
-        if (blob) {
-          const fileName = `backup-${now.toISOString().slice(0, 10)}.json`;
-          await saveFileToDisk(fileName, blob, folder);
-        }
-      }
-      fetchData();
-    } catch { toast.error("Auto-backup failed"); }
-  }, [fetchData, doExport]);
-
-  useEffect(() => {
-    if (!autoBackup) return;
-    const lastBackup = Number(localStorage.getItem("udyana_last_auto_backup")) || 0;
-    if (Date.now() - lastBackup >= 43_200_000) {
-      runAutoBackup();
-    }
-    const id = setInterval(() => {
-      const last = Number(localStorage.getItem("udyana_last_auto_backup")) || 0;
-      if (Date.now() - last >= 43_200_000) {
-        runAutoBackup();
-      }
-    }, 60_000);
-    return () => clearInterval(id);
-  }, [autoBackup, runAutoBackup]);
-
   useEffect(() => {
     if (!autoBackup) { setNextBackupIn(""); return; }
-    const update = () => {
-      const last = Number(localStorage.getItem("udyana_last_auto_backup")) || 0;
-      const elapsed = Date.now() - last;
-      const remaining = Math.max(0, 43_200_000 - elapsed);
-      const hrs = Math.floor(remaining / 3_600_000);
-      const mins = Math.floor((remaining % 3_600_000) / 60_000);
-      setNextBackupIn(hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`);
-    };
+    const update = () => setNextBackupIn(getNextBackupIn());
     update();
     const id = setInterval(update, 60_000);
-    return () => clearInterval(id);
-  }, [autoBackup]);
+    const onAutoBackup = () => { update(); fetchData(); };
+    window.addEventListener(AUTO_BACKUP_EVENT, onAutoBackup);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener(AUTO_BACKUP_EVENT, onAutoBackup);
+    };
+  }, [autoBackup, fetchData]);
 
   const toggleAutoBackup = () => {
     const next = !autoBackup;
     setAutoBackup(next);
     localStorage.setItem("udyana_auto_backup", next ? "true" : "false");
     if (next) {
-      toast.success("Auto-backup enabled (every 12 hours)");
+      toast.success("Auto-backup enabled (once every day)");
+      if (Date.now() - getLastAutoBackup() >= AUTO_BACKUP_INTERVAL_MS) {
+        void runAutoBackupNow().then(() => fetchData());
+      }
     } else {
       toast.success("Auto-backup disabled");
     }
@@ -126,12 +94,11 @@ function BackupPage() {
     const blob = await doExport();
     if (!blob) return;
     const fileName = `backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const folder = localStorage.getItem("udyana_backup_folder");
+    const folder = getBackupFolder();
     try {
       if (isDesktop()) {
-        const targetFolder = folder && folder !== ".udyana-backups" ? folder : ".udyana-backups";
-        await saveFileToDisk(fileName, blob, targetFolder);
-        toast.success(targetFolder === ".udyana-backups" ? "Backup saved" : `Backup saved to ${targetFolder}/${fileName}`);
+        await saveFileToDisk(fileName, blob, folder);
+        toast.success(folder.startsWith(".") ? "Backup saved" : `Backup saved to ${folder}/${fileName}`);
       } else {
         await saveFileToDisk(fileName, blob);
         toast.success("Backup downloaded");
@@ -245,7 +212,7 @@ function BackupPage() {
           {can("backup", "create") && (
             <div className="bg-card border border-border rounded-md p-4">
               <div className="flex items-center gap-2 mb-2"><Clock className="size-4 text-primary" /><h3 className="font-semibold text-sm">Auto Backup</h3></div>
-              <p className="text-xs text-muted-foreground mb-1">Automatically save a snapshot every 12 hours.</p>
+              <p className="text-xs text-muted-foreground mb-1">Automatically save a backup to disk once every day.</p>
               {autoBackup && nextBackupIn && (
                 <p className="text-xs font-mono text-muted-foreground mb-3">Next backup in {nextBackupIn}</p>
               )}

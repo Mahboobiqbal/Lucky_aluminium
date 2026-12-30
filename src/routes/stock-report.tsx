@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { currency, dateShort } from "@/lib/format";
+import { getStockStatus } from "@/lib/stock";
 import { AppShell, PageContainer } from "@/components/layout/AppShell";
 import { StatCard } from "@/components/layout/StatCard";
 import { TableShell } from "@/components/layout/TableShell";
@@ -34,6 +35,7 @@ const empty: Omit<InventoryItem, "id" | "createdAt"> = {
   name: "", category: "", unit: "pcs", itemType: "window", pricingMode: "piece",
   currentStock: 0, minStock: 0, costPrice: 0, supplier: "", widthFt: 0, heightFt: 0, length: 0, stockQty: 0,
 };
+
 
 function StockReportPage() {
   const { can } = useAuth();
@@ -70,18 +72,19 @@ function StockReportPage() {
       if (q && ![item.name, item.category, item.supplier ?? ""].some((v) => v.toLowerCase().includes(q))) return false;
       if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
       if (typeFilter !== "all" && (item.itemType || "window") !== typeFilter) return false;
-      if (statusFilter === "low" && item.currentStock >= item.minStock) return false;
-      if (statusFilter === "out" && item.currentStock > 0) return false;
-      if (statusFilter === "ok" && item.currentStock < item.minStock) return false;
+      const status = getStockStatus(item);
+      if (statusFilter === "all" && status === "out") return false;
+      if (statusFilter !== "all" && status !== statusFilter) return false;
       return true;
     });
   }, [list, search, categoryFilter, typeFilter, statusFilter]);
 
-  const totalItems = (Array.isArray(list) ? list : []).length;
-  const totalStockValue = (Array.isArray(list) ? list : []).reduce((s, i) => s + i.currentStock * i.costPrice, 0);
-  const lowStockCount = (Array.isArray(list) ? list : []).filter((i) => i.currentStock < i.minStock && i.currentStock > 0).length;
-  const outOfStockCount = (Array.isArray(list) ? list : []).filter((i) => i.currentStock === 0).length;
-  const totalUnits = (Array.isArray(list) ? list : []).reduce((s, i) => s + (i.stockQty ?? 0), 0);
+  const activeItems = (Array.isArray(list) ? list : []).filter((i) => getStockStatus(i) !== "out");
+  const totalItems = activeItems.length;
+  const totalStockValue = activeItems.reduce((s, i) => s + i.currentStock * i.costPrice, 0);
+  const lowStockCount = (Array.isArray(list) ? list : []).filter((i) => getStockStatus(i) === "low").length;
+  const outOfStockCount = (Array.isArray(list) ? list : []).filter((i) => getStockStatus(i) === "out").length;
+  const totalUnits = activeItems.reduce((s, i) => s + (i.stockQty ?? 0), 0);
 
   const unitOf = (item: InventoryItem) => {
     if ((item.pricingMode || "piece") === "size") return (item.itemType || "window") === "length" ? "ft" : "sqft";
@@ -199,8 +202,9 @@ function StockReportPage() {
               </thead>
               <tbody>
                 {filtered.map((item, idx) => {
-                  const low = item.currentStock > 0 && item.currentStock < item.minStock;
-                  const out = item.currentStock === 0;
+                  const status = getStockStatus(item);
+                  const low = status === "low";
+                  const out = status === "out";
                   const value = item.currentStock * item.costPrice;
                   const isWindow = (item.itemType || "window") === "length";
                   const dimension = isWindow
@@ -259,7 +263,7 @@ function StockReportPage() {
           </TableShell>
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Showing {filtered.length} of {totalItems} items</span>
+            <span>Showing {filtered.length} of {statusFilter === "out" ? outOfStockCount : totalItems} items</span>
             <span>Total value: <span className="font-bold text-foreground">{currency(filtered.reduce((s, i) => s + i.currentStock * i.costPrice, 0))}</span></span>
           </div>
         </div>
@@ -294,7 +298,7 @@ function StockReportPage() {
                 <div className="grid grid-cols-3 gap-3">
                   <div className="text-center p-3 rounded-lg bg-muted/30">
                     <div className="text-[11px] text-muted-foreground uppercase">Stock</div>
-                    <div className={`text-xl font-bold ${viewItem.currentStock === 0 ? "text-rose-600" : viewItem.currentStock < viewItem.minStock ? "text-amber-600" : ""}`}>
+                    <div className={`text-xl font-bold ${getStockStatus(viewItem) === "out" ? "text-rose-600" : getStockStatus(viewItem) === "low" ? "text-amber-600" : ""}`}>
                       {viewItem.currentStock}
                     </div>
                   </div>
@@ -311,7 +315,7 @@ function StockReportPage() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <InfoRow label="Cost Price" value={`${currency(viewItem.costPrice)}/${unitOf(viewItem)}`} />
                 <InfoRow label="Status" value={
-                  viewItem.currentStock === 0 ? "Out of Stock" : viewItem.currentStock < viewItem.minStock ? "Low Stock" : "In Stock"
+                  getStockStatus(viewItem) === "out" ? "Out of Stock" : getStockStatus(viewItem) === "low" ? "Low Stock" : "In Stock"
                 } />
               </div>
             </div>

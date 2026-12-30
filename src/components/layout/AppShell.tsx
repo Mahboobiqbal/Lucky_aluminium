@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { AppSidebar } from "./AppSidebar";
 import { Topbar } from "./Topbar";
 import { APP_LOGO_URL } from "@/lib/brand";
+import { AutoBackupRunner } from "@/lib/auto-backup";
 
 export function AppShell({ title, actions, children }: { title?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-screen w-full bg-background text-foreground relative">
+      <AutoBackupRunner />
       <div className="fixed inset-0 pointer-events-none flex items-center justify-center overflow-hidden z-0">
         <img
           src={APP_LOGO_URL}

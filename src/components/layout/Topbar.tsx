@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
+import { getStockStatus } from "@/lib/stock";
 import { Bell, CheckCheck, LogOut, Moon, Search, Sun, User } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { useAuth } from "@/lib/auth";
@@ -36,13 +37,13 @@ export function Topbar({ title }: { title?: string }) {
           api.safeGet<any[]>("/api/orders"),
           api.safeGet<any[]>("/api/expenses"),
         ]);
-        const lowStock = (inventory || []).filter((i: any) => i.currentStock < i.minStock).slice(0, 3);
+        const lowStock = (inventory || []).filter((i: any) => getStockStatus(i) === "low").slice(0, 3);
         const pendingOrders = (orders || []).filter((o: any) => ["pending", "confirmed", "in_production"].includes(o.status)).slice(0, 3);
         const today = new Date().toDateString();
         const todayExpenses = (expenses || []).filter((e: any) => new Date(e.date).toDateString() === today);
 
         const notifs: { key: string; title: string; body: string; to: string }[] = [
-          ...lowStock.map((i: any) => ({ key: `low-stock-${i.id}`, title: "Low stock", body: `${i.name}: ${i.currentStock} ${i.unit}`, to: "/inventory" })),
+          ...lowStock.map((i: any) => ({ key: `low-stock-${i.id}`, title: "Low stock", body: `${i.name}: ${i.currentStock} ${i.unit}`, to: "/stock-report" })),
           ...pendingOrders.map((o: any) => ({ key: `order-${o.id}`, title: "Order in progress", body: `${o.number} - ${o.customerName}`, to: "/orders" })),
         ];
         if (todayExpenses.length) notifs.push({ key: "today-expenses", title: "Today expenses", body: `${todayExpenses.length} entries recorded`, to: "/expenses" });

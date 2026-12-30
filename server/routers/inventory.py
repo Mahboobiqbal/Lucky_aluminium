@@ -68,7 +68,7 @@ async def create_inventory_item(body: InventoryItemCreate, db: AsyncSession = De
         name=body.name, category=body.category, color=body.color, size=body.size, gaze=body.gaze,
         unit=body.unit, item_type=body.itemType, pricing_mode=body.pricingMode,
         current_stock=body.currentStock, min_stock=body.minStock,
-        cost_price=body.costPrice, supplier=body.supplier,
+        cost_price=body.costPrice, sale_price=body.salePrice, supplier=body.supplier,
         width_ft=body.widthFt, height_ft=body.heightFt, length=body.length,
         stock_qty=body.stockQty,
         created_at=datetime.utcnow(),
@@ -115,6 +115,8 @@ async def update_inventory_item(item_id: int, body: InventoryItemUpdate, db: Asy
     item.current_stock = body.currentStock
     item.min_stock = body.minStock
     item.cost_price = body.costPrice
+    if "salePrice" in body.model_fields_set:
+        item.sale_price = body.salePrice
     item.supplier = body.supplier
     item.width_ft = body.widthFt
     item.height_ft = body.heightFt

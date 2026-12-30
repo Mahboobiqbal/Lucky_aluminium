@@ -195,7 +195,7 @@ export function createQuotationPdf(data: Quotation, company?: CompanyProfile): j
   const hasPrevious = (data as any).previousBalance > 0;
   const totalsRows: Array<[string, string]> = [
     ["Total Measurement", totalMeasurement.toFixed(2)],
-    [["Subtotal", currency(data.subtotal)] as [string, string]],
+    ["Subtotal", currency(data.subtotal)],
     ...(data.discountPercent > 0 ? [["Discount (" + data.discountPercent + "%)", "- " + currency(discountAmount)]] as [string, string][] : []),
     ...(hardwareCharges > 0 ? [["Hardware Charges", currency(hardwareCharges)]] as [string, string][] : []),
     ...(data.extraCharges > 0 ? [["Extra Charges", currency(data.extraCharges)]] as [string, string][] : []),

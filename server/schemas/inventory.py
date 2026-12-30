@@ -15,6 +15,7 @@ class InventoryItemBase(BaseModel):
     currentStock: float = 0
     minStock: float = 0
     costPrice: float = 0
+    salePrice: float = 0
     supplier: str | None = None
     widthFt: float = 0
     heightFt: float = 0

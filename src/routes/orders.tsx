@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DateField } from "@/components/ui/DateField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/orders")({
@@ -108,6 +108,8 @@ function OrdersPage() {
   });
   const [customerOpen, setCustomerOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
+  const [productOpenIndex, setProductOpenIndex] = useState<number | null>(null);
+  const [productSearch, setProductSearch] = useState("");
 
   const fetchData = useCallback(async () => {
     try {
@@ -381,7 +383,7 @@ function OrdersPage() {
         </TableShell>
       </PageContainer>
 
-      <Dialog open={open} onOpenChange={(v) => { if (!v) setEditingId(null); setOpen(v); }}>
+      <Dialog open={open} onOpenChange={(v) => { if (!v) { setEditingId(null); setProductOpenIndex(null); setProductSearch(""); } setOpen(v); }}>
         <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-7xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editingId ? "Edit order" : "New order"}</DialogTitle></DialogHeader>
           <div className="space-y-4">
@@ -441,48 +443,69 @@ function OrdersPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2 items-end">
                       <div className="col-span-2 sm:col-span-4 lg:col-span-2 min-w-0">
                         <Label className="text-xs">Product</Label>
-                        <Select value={item.productName ? `inv-${item.productName}|${item.color || ""}|${item.size || ""}|${item.gaze || ""}` : "__none__"} onValueChange={(v) => {
-                          if (v === "__none__") return updateItem(index, { productName: "" });
-                          const inv = (Array.isArray(inventory) ? inventory : []).find((i) => `inv-${i.name}|${i.color || ""}|${i.size || ""}|${i.gaze || ""}` === v);
-                          if (!inv) return;
-                          const prod = productOf(inv.name, inv.color, inv.size, inv.gaze);
-                          updateItem(index, {
-                            productName: inv.name,
-                            color: inv.color || "",
-                            size: inv.size || "",
-                            gaze: inv.gaze || "",
-                            itemType: inv.itemType === "length" ? "length" : "window",
-                            width: inv.widthFt || 0,
-                            height: inv.heightFt || 0,
-                            length: inv.length || 0,
-                            unitPrice: inv.salePrice || prod?.basePrice || item.unitPrice,
-                          });
-                        }}>
-                          <SelectTrigger className="h-8 overflow-hidden"><SelectValue placeholder="Select product" /></SelectTrigger>
-                          <SelectContent className="max-h-[280px]">
-                            <SelectItem value="__none__">-- Select product --</SelectItem>
-                            {(Array.isArray(inventory) ? inventory : []).map((inv) => {
-                              const key = `inv-${inv.name}|${inv.color || ""}|${inv.size || ""}|${inv.gaze || ""}`;
-                              const stock = inv.currentStock;
-                              const unit = (inv.pricingMode || "piece") === "size" ? ((inv.itemType || "window") === "length" ? "ft" : "sqft") : "pcs";
-                              const isLow = stock < 10;
-                              const isOut = stock <= 0;
-                              const variants = [inv.color, inv.size, inv.gaze].filter(Boolean);
-                              const label = variants.length ? `${inv.name} • ${variants.join(" / ")}` : inv.name;
-                              return (
-                                <SelectItem key={key} value={key} className="py-2.5">
-                                  <div className="flex items-center justify-between gap-3 w-full">
-                                    <span className="font-medium truncate">{label}</span>
-                                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${isOut ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400" : isLow ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"}`}>
-                                      {isOut ? <AlertTriangle className="size-2.5" /> : <Package className="size-2.5" />}
-                                      {stock} {unit}
-                                    </span>
-                                  </div>
-                                </SelectItem>
-                              );
-                            })}
-                          </SelectContent>
-                        </Select>
+                        <Popover open={productOpenIndex === index} onOpenChange={(v) => { setProductOpenIndex(v ? index : null); setProductSearch(""); }}>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" role="combobox" aria-expanded={productOpenIndex === index} className="h-8 w-full justify-between text-sm font-normal overflow-hidden">
+                              <span className="truncate">
+                                {item.productName
+                                  ? `${item.productName}${[item.color, item.size, item.gaze].filter(Boolean).length ? ` • ${[item.color, item.size, item.gaze].filter(Boolean).join(" / ")}` : ""}`
+                                  : "Select product"}
+                              </span>
+                              <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[420px] max-w-[calc(100vw-2rem)] p-0" align="start">
+                            <Command shouldFilter={false}>
+                              <CommandInput placeholder="Search product by name..." value={productSearch} onValueChange={setProductSearch} />
+                              <CommandList className="max-h-[260px]">
+                                <CommandEmpty>No product found</CommandEmpty>
+                                <CommandGroup>
+                                  {(Array.isArray(inventory) ? inventory : []).filter((inv) => {
+                                    const q = productSearch.trim().toLowerCase();
+                                    if (!q) return true;
+                                    return [inv.name, inv.color, inv.size, inv.gaze].some((v) => (v || "").toLowerCase().includes(q));
+                                  }).map((inv) => {
+                                    const key = `inv-${inv.name}|${inv.color || ""}|${inv.size || ""}|${inv.gaze || ""}`;
+                                    const stock = inv.currentStock;
+                                    const unit = (inv.pricingMode || "piece") === "size" ? ((inv.itemType || "window") === "length" ? "ft" : "sqft") : "pcs";
+                                    const isLow = stock < 5;
+                                    const isOut = stock <= 0;
+                                    const variants = [inv.color, inv.size, inv.gaze].filter(Boolean);
+                                    const label = variants.length ? `${inv.name} • ${variants.join(" / ")}` : inv.name;
+                                    const selected = normalizeVariant(item.productName) === normalizeVariant(inv.name) && normalizeVariant(item.color) === normalizeVariant(inv.color) && normalizeVariant(item.size) === normalizeVariant(inv.size) && normalizeVariant(item.gaze) === normalizeVariant(inv.gaze);
+                                    return (
+                                      <CommandItem key={key} value={key} onSelect={() => {
+                                        const prod = productOf(inv.name, inv.color, inv.size, inv.gaze);
+                                        updateItem(index, {
+                                          productName: inv.name,
+                                          color: inv.color || "",
+                                          size: inv.size || "",
+                                          gaze: inv.gaze || "",
+                                          itemType: inv.itemType === "length" ? "length" : "window",
+                                          width: inv.widthFt || 0,
+                                          height: inv.heightFt || 0,
+                                          length: inv.length || 0,
+                                          unitPrice: inv.salePrice || prod?.basePrice || item.unitPrice,
+                                        });
+                                        setProductSearch("");
+                                        setProductOpenIndex(null);
+                                      }} className="py-2">
+                                        <Check className={cn("size-3.5 mr-2 shrink-0", selected ? "opacity-100" : "opacity-0")} />
+                                        <div className="flex items-center justify-between gap-3 w-full min-w-0">
+                                          <span className="font-medium truncate">{label}</span>
+                                          <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${isOut ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400" : isLow ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"}`}>
+                                            {isOut ? <AlertTriangle className="size-2.5" /> : <Package className="size-2.5" />}
+                                            {stock} {unit}
+                                          </span>
+                                        </div>
+                                      </CommandItem>
+                                    );
+                                  })}
+                                </CommandGroup>
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
                         {item.productName && (
                           <div className="mt-1.5">
                             {(() => {

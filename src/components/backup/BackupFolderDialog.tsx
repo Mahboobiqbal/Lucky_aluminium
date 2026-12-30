@@ -21,6 +21,12 @@ interface BackupFolderDialogProps {
   onFolderChange: (folder: string) => void;
 }
 
+const DEFAULT_FOLDER = ".lucky-aluminium-backups";
+
+function isDefaultFolder(folder: string): boolean {
+  return !folder || folder === DEFAULT_FOLDER || folder === ".udyana-backups";
+}
+
 export function BackupFolderDialog({
   open,
   onOpenChange,
@@ -32,12 +38,12 @@ export function BackupFolderDialog({
   const [showDefaultWarning, setShowDefaultWarning] = useState(false);
 
   useEffect(() => {
-    setFolderPath(currentFolder);
-    setShowDefaultWarning(currentFolder === ".udyana-backups");
+    setFolderPath(isDefaultFolder(currentFolder) ? DEFAULT_FOLDER : currentFolder);
+    setShowDefaultWarning(isDefaultFolder(currentFolder));
   }, [currentFolder]);
 
   useEffect(() => {
-    if (!folderPath || folderPath === ".udyana-backups") {
+    if (isDefaultFolder(folderPath)) {
       setIsValidPath(true);
       return;
     }
@@ -112,7 +118,7 @@ export function BackupFolderDialog({
             <div className="flex items-start gap-2 p-3 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400">
               <Check className="size-4 shrink-0 mt-0.5" />
               <div className="text-xs">
-                <strong>Default location:</strong> Backups are saved to the ".udyana-backups" folder in
+                <strong>Default location:</strong> Backups are saved to the ".lucky-aluminium-backups" folder in
                 the app's data directory.
               </div>
             </div>

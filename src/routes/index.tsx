@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { currency, dateShort, statusColor, statusLabel } from "@/lib/format";
+import { getStockStatus } from "@/lib/stock";
 import { AppShell, PageContainer } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/")({
 type Order = { id: number; number: string; customerId: number; customerName: string; orderDate: string; items: any[]; total: number; paid: number; status: string; createdAt: string; previousBalance?: number };
 type Customer = { id: number; name: string; previousBalance?: number };
 type Expense = { id: number; category: string; amount: number; date: string };
-type InventoryItem = { id: number; name: string; currentStock: number; minStock: number; supplier?: string };
+type InventoryItem = { id: number; name: string; currentStock: number; minStock: number; stockQty?: number; supplier?: string };
 type Setting = { key: string; value: string };
 
 function StatCard({ icon: Icon, label, value, tone, onClick, subtitle }: { icon: LucideIcon; label: string; value: string; tone: "primary" | "emerald" | "amber" | "violet" | "rose" | "blue"; onClick?: () => void; subtitle?: string }) {
@@ -105,7 +106,7 @@ function Dashboard() {
   const totalExpenses = (Array.isArray(expenses) ? expenses : []).reduce((s, e) => s + (e.amount || 0), 0);
   const today = new Date().toDateString();
   const dailyExpenses = (Array.isArray(expenses) ? expenses : []).filter((e) => new Date(e.date).toDateString() === today).reduce((s, e) => s + (e.amount || 0), 0);
-  const lowStock = (Array.isArray(inventory) ? inventory : []).filter((i) => i.currentStock > 0 && i.currentStock < 10);
+  const lowStock = (Array.isArray(inventory) ? inventory : []).filter((i) => getStockStatus(i) === "low");
 
   const monthly = Array.from({ length: 6 }).map((_, i) => {
     const d = new Date(); d.setMonth(d.getMonth() - (5 - i));
